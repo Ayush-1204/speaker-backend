@@ -2179,7 +2179,7 @@ async def post_sos_clip(
     publish_parent_event(current["parent_id"], "alert_updated", payload)
 
     def _notify_clip() -> None:
-        from app.utils.notification_worker import send_status_push
+        from app.utils.notification_worker import ANDROID_SOS_CHANNEL_ID, send_status_push
 
         thread_db = SessionLocal()
         try:
@@ -2188,6 +2188,7 @@ async def post_sos_clip(
                 send_status_push(
                     token, "SOS audio ready", "Tap to listen to what is happening around your child.",
                     {"type": "sos_audio", "alert_id": alert_id, "alert_type": "sos"},
+                    channel_id=ANDROID_SOS_CHANNEL_ID,
                 )
         finally:
             thread_db.close()

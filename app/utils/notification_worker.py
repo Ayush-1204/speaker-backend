@@ -16,8 +16,10 @@ EMAIL_TIMEOUT_SEC = int(os.environ.get("SAFEEAR_EMAIL_TIMEOUT_SEC", "30"))
 FIREBASE_CREDENTIALS = os.environ.get("FIREBASE_CREDENTIALS_PATH")
 FIREBASE_CREDENTIALS_JSON = os.environ.get("FIREBASE_CREDENTIALS_JSON")
 FIREBASE_PROJECT_ID = os.environ.get("FIREBASE_PROJECT_ID") or os.environ.get("GOOGLE_CLOUD_PROJECT")
-ANDROID_NOTIFICATION_CHANNEL_ID = os.environ.get("SAFEEAR_ANDROID_NOTIFICATION_CHANNEL_ID", "safeear_alerts")
-ANDROID_SOS_CHANNEL_ID = os.environ.get("SAFEEAR_ANDROID_SOS_CHANNEL_ID", "safeear_sos")
+# "_v2" channels (phone app, AlertNotifier): created fresh because Android never lets an app
+# make an existing channel louder, and the old ones had ended up silent on some phones.
+ANDROID_NOTIFICATION_CHANNEL_ID = os.environ.get("SAFEEAR_ANDROID_NOTIFICATION_CHANNEL_ID", "safeear_alerts_v2")
+ANDROID_SOS_CHANNEL_ID = os.environ.get("SAFEEAR_ANDROID_SOS_CHANNEL_ID", "safeear_sos_v2")
 TWILIO_ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID")
 TWILIO_AUTH_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN")
 TWILIO_FROM_NUMBER = os.environ.get("TWILIO_FROM_NUMBER")
@@ -128,6 +130,10 @@ def send_fcm_push(
                 notification=messaging.AndroidNotification(
                     channel_id=ANDROID_SOS_CHANNEL_ID if is_sos else ANDROID_NOTIFICATION_CHANNEL_ID,
                     sound="default",
+                    # Heads-up and visible on the lock screen (the channel decides on Android 8+).
+                    priority="max",
+                    visibility="public",
+                    default_vibrate_timings=True,
                     click_action="SAFEEAR_ALERT",
                     # One notification per alert: a new alert never replaces an
                     # older one, and the app reuses this tag so the same alert is
@@ -145,7 +151,9 @@ def send_fcm_push(
         return False
 
 
-def send_status_push(fcm_token: str, title: str, body: str, data: Optional[dict] = None) -> bool:
+def send_status_push(
+    fcm_token: str, title: str, body: str, data: Optional[dict] = None, channel_id: Optional[str] = None,
+) -> bool:
     """High-priority informational push to a parent device (e.g. protection degraded)."""
     messaging = _init_firebase()
     if not messaging or not fcm_token:
@@ -159,7 +167,12 @@ def send_status_push(fcm_token: str, title: str, body: str, data: Optional[dict]
             android=messaging.AndroidConfig(
                 priority="high",
                 ttl=timedelta(hours=1),
-                notification=messaging.AndroidNotification(channel_id=ANDROID_NOTIFICATION_CHANNEL_ID, sound="default"),
+                notification=messaging.AndroidNotification(
+                    channel_id=channel_id or ANDROID_NOTIFICATION_CHANNEL_ID,
+                    sound="default",
+                    priority="high",
+                    visibility="public",
+                ),
             ),
             token=fcm_token,
         )
